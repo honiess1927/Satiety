@@ -92,15 +92,25 @@
     padding:12px;color:var(--muted);font-size:14px;font-weight:600}
   .wake:active{background:var(--surface)}
 
-  /* custom stepper */
-  .custom{display:flex;gap:8px;align-items:stretch}
-  .custom input{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:14px;
-    color:var(--ink);font-size:16px;padding:0 14px;font-family:ui-monospace,monospace;min-width:0}
-  .custom input:focus{outline:2px solid var(--honey);outline-offset:1px}
-  .pill{padding:0 18px;border-radius:14px;background:var(--surface);border:1px solid var(--line);
-    font-size:20px;font-weight:700}
-  .pill.add{color:var(--honey)} .pill.sub{color:var(--cold)}
-  .pill:active{background:var(--surface2)}
+  /* adjust: compact +/- with preview inside one card */
+  .adjust{background:var(--surface);border:1px solid var(--line);border-radius:14px;
+    padding:8px;display:flex;flex-direction:column;gap:8px}
+  .adjrow{display:flex;align-items:center;gap:8px}
+  .step{width:54px;height:44px;flex:none;border-radius:11px;background:var(--surface2);
+    border:1px solid var(--line);font-size:22px;font-weight:700;
+    -webkit-touch-callout:none;user-select:none}
+  .step.add{color:var(--honey)} .step.sub{color:var(--cold)}
+  .step:active{transform:scale(.95);background:var(--bg)}
+  .adjmid{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:0}
+  .adjdelta{font-family:ui-rounded,"SF Pro Rounded",-apple-system,system-ui;
+    font-size:26px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+  .adjdelta.pos{color:var(--honey)} .adjdelta.neg{color:var(--cold)} .adjdelta.idle{color:var(--muted)}
+  .adjresult{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:12px;color:var(--muted)}
+  .adjactions{display:flex;gap:8px}
+  .adjactions button{flex:1;padding:9px;border-radius:10px;font-size:14px;font-weight:600}
+  .adjcancel{background:var(--surface2);color:var(--muted);border:1px solid var(--line)}
+  .adjconfirm{background:var(--honey);color:#1c1407}
+  .adjconfirm:disabled{background:var(--surface2);color:var(--muted)}
 
   /* ── Log ── */
   .head{display:flex;justify-content:space-between;align-items:baseline}
@@ -181,10 +191,19 @@
   <div class="hint">轻点记当下 · 长按补记时间</div>
   <input type="time" id="mealtime" class="hiddenpicker" aria-hidden="true" tabindex="-1">
 
-  <div class="custom">
-    <input id="customval" type="number" inputmode="numeric" placeholder="自定义数值" />
-    <button class="pill sub" id="csub" aria-label="减少">−</button>
-    <button class="pill add" id="cadd" aria-label="增加">+</button>
+  <div class="adjust">
+    <div class="adjrow">
+      <button class="step sub" id="csub" aria-label="减少">−</button>
+      <div class="adjmid">
+        <div class="adjdelta idle" id="adjdelta">±0</div>
+        <div class="adjresult" id="adjresult">临时加减</div>
+      </div>
+      <button class="step add" id="cadd" aria-label="增加">＋</button>
+    </div>
+    <div class="adjactions" id="adjactions" hidden>
+      <button class="adjcancel" id="adjcancel">取消</button>
+      <button class="adjconfirm" id="adjconfirm" disabled>确认</button>
+    </div>
   </div>
 
   <div class="row wakerow">
@@ -498,16 +517,44 @@ function buildSettings(){
   body.appendChild(save);
 }
 
-/* ---------- custom +/- ---------- */
-function customApply(sign){
-  const el = $("customval");
-  const n = parseInt(el.value,10);
-  if(!n || n<=0) return;
-  addEvent(sign>0?"自定义":"消耗", sign*n);
-  el.value = "";
+/* ---------- adjust: tap/hold +/- with preview, confirm to apply ---------- */
+let adj = 0, adjOpen = false;
+function renderAdjust(){
+  const actions = $("adjactions"), d = $("adjdelta");
+  if(!adjOpen){
+    d.textContent = "±0"; d.className = "adjdelta idle";
+    $("adjresult").textContent = "临时加减";
+    actions.hidden = true;
+    return;
+  }
+  d.textContent = (adj>=0?"+":"") + adj;
+  d.className = "adjdelta " + (adj>=0?"pos":"neg");
+  const now = computeAt(Date.now());
+  $("adjresult").textContent = Math.round(now) + " → " + Math.round(clamp(now + adj));
+  actions.hidden = false;
+  $("adjconfirm").disabled = (adj === 0);
 }
-$("cadd").addEventListener("click", ()=>customApply(1));
-$("csub").addEventListener("click", ()=>customApply(-1));
+function bindAdjBtn(btn, sign){
+  let holdTimer=null, repTimer=null, ticks=0;
+  const stepFor = t => (t < 8 ? 5 : t < 18 ? 10 : t < 30 ? 25 : 50);
+  const doStep = ()=>{ adjOpen = true; adj = adj + sign*stepFor(ticks); ticks++; renderAdjust(); };
+  const stop = ()=>{ clearTimeout(holdTimer); clearInterval(repTimer); holdTimer=repTimer=null; };
+  btn.addEventListener("pointerdown", e=>{
+    try{ btn.setPointerCapture(e.pointerId); }catch(_){}
+    ticks = 0; doStep();                       // one step (5) per tap
+    holdTimer = setTimeout(()=>{ repTimer = setInterval(doStep, 100); }, 350); // hold to accelerate
+  });
+  btn.addEventListener("pointerup", stop);
+  btn.addEventListener("pointercancel", stop);
+}
+bindAdjBtn($("cadd"), 1);
+bindAdjBtn($("csub"), -1);
+$("adjconfirm").addEventListener("click", ()=>{
+  if(adj !== 0) addEvent(adj>=0?"自定义":"消耗", adj);
+  adj = 0; adjOpen = false; renderAdjust();
+});
+$("adjcancel").addEventListener("click", ()=>{ adj = 0; adjOpen = false; renderAdjust(); });
+
 $("wake").addEventListener("click", wakeAt);
 $("waketime").addEventListener("input", ()=>{ wakeTouched = true; });
 
@@ -560,8 +607,8 @@ buildMeals();
 buildSettings();
 syncWakeTime();
 render(false);
-setInterval(()=>{ render(false); syncWakeTime(); }, 1000);
-document.addEventListener("visibilitychange", ()=>{ if(!document.hidden){ render(false); syncWakeTime(); } });
+setInterval(()=>{ render(false); syncWakeTime(); if(adjOpen) renderAdjust(); }, 1000);
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden){ render(false); syncWakeTime(); if(adjOpen) renderAdjust(); } });
 </script>
 </body>
 </html>
