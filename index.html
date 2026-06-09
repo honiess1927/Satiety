@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="饱食度">
+<meta name="theme-color" content="#15120E">
+<title>饱食度</title>
+<style>
+  :root{
+    --bg:#15120E; --surface:#221C15; --surface2:#2C2419;
+    --line:#3A3120; --ink:#F4ECDD; --muted:#9A8C76;
+    --cold:#6E8597; --honey:#F0A93A; --warm:#EC7A3C; --hot:#D8412A;
+    --zone:var(--honey);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;
+    min-height:100dvh;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .wrap{max-width:480px;margin:0 auto;padding:18px 18px 40px;display:flex;flex-direction:column;gap:18px}
+
+  .eyebrow{font-size:13px;letter-spacing:.32em;text-transform:uppercase;color:var(--muted);font-weight:600}
+
+  /* ── Hero: draining tank ── */
+  .tank{
+    position:relative;height:300px;border-radius:26px;overflow:hidden;
+    background:var(--surface);border:1px solid var(--line);
+    box-shadow:inset 0 0 0 1px rgba(0,0,0,.25);
+  }
+  .fill{
+    position:absolute;left:0;right:0;bottom:0;height:0%;
+    background:var(--zone);
+    transition:height .7s cubic-bezier(.22,1,.36,1), background-color .6s ease;
+  }
+  .fill::before{ /* meniscus highlight */
+    content:"";position:absolute;left:0;right:0;top:0;height:14px;
+    background:linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,0));
+  }
+  .gloss{position:absolute;left:0;right:0;top:0;bottom:0;
+    background:linear-gradient(105deg,rgba(255,255,255,.05) 0%,rgba(255,255,255,0) 35%);
+    pointer-events:none}
+  .readout{position:absolute;inset:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;pointer-events:none;text-shadow:0 1px 12px rgba(0,0,0,.35)}
+  .num{font-family:ui-rounded,"SF Pro Rounded",-apple-system,system-ui;
+    font-weight:800;font-size:clamp(68px,23vw,116px);line-height:.92;
+    font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+  .num .max{font-size:.28em;font-weight:700;color:var(--ink);opacity:.55;margin-left:.15em}
+  .zonelabel{margin-top:8px;font-size:17px;font-weight:600;letter-spacing:.04em}
+  .rate{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;
+    color:var(--muted);text-align:center;letter-spacing:.02em}
+  .tank.over .fill{animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{50%{filter:brightness(1.12)}}
+
+  /* ── Buttons ── */
+  .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+  button{font-family:inherit;cursor:pointer;color:var(--ink);border:none}
+  .btn{
+    position:relative;overflow:hidden;
+    background:var(--surface);border:1px solid var(--line);border-radius:16px;
+    padding:14px 8px;display:flex;flex-direction:column;align-items:center;gap:3px;
+    transition:transform .08s ease, background-color .15s ease;
+    -webkit-touch-callout:none;user-select:none;
+  }
+  .btn:active{transform:scale(.95);background:var(--surface2)}
+  .btn .lab{font-size:15px;font-weight:600}
+  .btn .d{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:12px;color:var(--honey)}
+  .btn.minus .d{color:var(--cold)}
+  .btn::after{content:"";position:absolute;left:0;bottom:0;height:3px;width:0;
+    background:var(--honey);opacity:0}
+  .btn.holding::after{width:100%;opacity:.85;transition:width .5s linear}
+  .btn.armed{outline:2px solid var(--honey);outline-offset:-2px}
+  .btn.armed::after{width:100%;opacity:1}
+  @media (prefers-reduced-motion:reduce){ .btn.holding::after{transition:none} }
+  .hint{font-size:12px;color:var(--muted);text-align:center;margin-top:-6px;letter-spacing:.02em}
+  .hiddenpicker{position:fixed;left:50%;bottom:0;width:1px;height:1px;opacity:0;
+    border:none;padding:0;pointer-events:none}
+
+  .row{display:flex;gap:10px}
+  .wakerow{align-items:stretch}
+  .waketime{flex:none;background:var(--surface);border:1px solid var(--line);border-radius:14px;
+    color:var(--ink);font-size:16px;padding:10px 12px;font-family:ui-monospace,"SF Mono",Menlo,monospace;
+    -webkit-appearance:none;appearance:none}
+  .waketime:focus{outline:2px solid var(--honey);outline-offset:1px}
+  .wake{flex:1;background:transparent;border:1px dashed var(--line);border-radius:14px;
+    padding:12px;color:var(--muted);font-size:14px;font-weight:600}
+  .wake:active{background:var(--surface)}
+
+  /* custom stepper */
+  .custom{display:flex;gap:8px;align-items:stretch}
+  .custom input{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:14px;
+    color:var(--ink);font-size:16px;padding:0 14px;font-family:ui-monospace,monospace;min-width:0}
+  .custom input:focus{outline:2px solid var(--honey);outline-offset:1px}
+  .pill{padding:0 18px;border-radius:14px;background:var(--surface);border:1px solid var(--line);
+    font-size:20px;font-weight:700}
+  .pill.add{color:var(--honey)} .pill.sub{color:var(--cold)}
+  .pill:active{background:var(--surface2)}
+
+  /* ── Log ── */
+  .head{display:flex;justify-content:space-between;align-items:baseline}
+  .head h2{margin:0;font-size:17px;font-weight:700}
+  .head .tot{font-family:ui-monospace,monospace;font-size:13px;color:var(--muted)}
+  .log{display:flex;flex-direction:column;gap:1px;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+  .item{display:flex;align-items:center;gap:12px;padding:13px 14px;background:var(--surface)}
+  .item .t{font-family:ui-monospace,monospace;font-size:13px;color:var(--muted);width:48px;flex:none}
+  .item .l{flex:1;font-size:15px}
+  .item .v{font-family:ui-monospace,monospace;font-size:14px;font-weight:600}
+  .item .v.pos{color:var(--honey)} .item .v.neg{color:var(--cold)}
+  .item .x{width:30px;height:30px;border-radius:9px;background:transparent;color:var(--muted);
+    font-size:16px;flex:none;display:grid;place-items:center}
+  .item .x:active{background:var(--surface2);color:var(--ink)}
+  .item.anchor{opacity:.7} .item.anchor .v{color:var(--muted)}
+  .empty{padding:22px 14px;background:var(--surface);color:var(--muted);font-size:14px;text-align:center}
+
+  /* ── Settings / export ── */
+  details{border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden}
+  summary{padding:13px 16px;font-size:15px;font-weight:600;cursor:pointer;list-style:none;
+    display:flex;justify-content:space-between;align-items:center}
+  summary::-webkit-details-marker{display:none}
+  summary .chev{color:var(--muted);transition:transform .2s} details[open] summary .chev{transform:rotate(180deg)}
+  .settings{padding:4px 16px 16px;display:flex;flex-direction:column;gap:2px}
+  .field{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+  .field label{font-size:14px;color:var(--ink)}
+  .field input{width:84px;background:var(--surface2);border:1px solid var(--line);border-radius:10px;
+    color:var(--ink);font-size:16px;padding:7px 10px;text-align:right;font-family:ui-monospace,monospace}
+  .field input:focus{outline:2px solid var(--honey);outline-offset:1px}
+  .grouphd{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted);
+    font-weight:600;padding:14px 0 4px;margin-top:6px;border-top:1px solid var(--line)}
+  .grouphd:first-child{border-top:none;margin-top:0}
+  .mealedit{display:flex;align-items:center;gap:8px;padding:7px 0}
+  .mealedit input.name{flex:1;min-width:0;background:var(--surface2);border:1px solid var(--line);
+    border-radius:10px;color:var(--ink);font-size:16px;padding:8px 10px}
+  .mealedit input.delta{width:74px;flex:none;background:var(--surface2);border:1px solid var(--line);
+    border-radius:10px;color:var(--ink);font-size:16px;padding:8px 8px;text-align:right;font-family:ui-monospace,monospace}
+  .mealedit input:focus{outline:2px solid var(--honey);outline-offset:1px}
+  .mealedit .del{width:34px;height:34px;flex:none;border-radius:9px;background:var(--surface2);
+    border:1px solid var(--line);color:var(--muted);font-size:16px;display:grid;place-items:center}
+  .mealedit .del:active{background:var(--bg);color:var(--ink)}
+  .addfield{margin-top:8px;background:transparent;border:1px dashed var(--line);border-radius:11px;
+    padding:11px;color:var(--honey);font-size:14px;font-weight:600;width:100%}
+  .addfield:active{background:var(--surface2)}
+  .save{margin-top:14px;background:var(--honey);color:#1c1407;border-radius:12px;padding:12px;font-size:15px;font-weight:700}
+  .save:active{filter:brightness(.93)}
+  .save.saved{background:var(--surface2);color:var(--muted)}
+
+  .data{display:flex;gap:10px}
+  .data button{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:12px;
+    padding:12px;font-size:14px;font-weight:600;color:var(--muted)}
+  .data button:active{background:var(--surface2)}
+  .note{font-size:12px;color:var(--muted);line-height:1.55;text-align:center}
+
+  @media (prefers-reduced-motion: reduce){
+    .fill{transition:height .01s, background-color .01s}
+    .tank.over .fill{animation:none}
+    .btn{transition:none}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="eyebrow">饱食度</div>
+
+  <div class="tank" id="tank">
+    <div class="fill" id="fill"></div>
+    <div class="gloss"></div>
+    <div class="readout">
+      <div class="num"><span id="num">—</span><span class="max">/1000</span></div>
+      <div class="zonelabel" id="zonelabel">—</div>
+    </div>
+  </div>
+  <div class="rate" id="rate">—</div>
+
+  <div class="grid" id="mealgrid"><!-- meal buttons injected --></div>
+  <div class="hint">轻点记当下 · 长按补记时间</div>
+  <input type="time" id="mealtime" class="hiddenpicker" aria-hidden="true" tabindex="-1">
+
+  <div class="custom">
+    <input id="customval" type="number" inputmode="numeric" placeholder="自定义数值" />
+    <button class="pill sub" id="csub" aria-label="减少">−</button>
+    <button class="pill add" id="cadd" aria-label="增加">+</button>
+  </div>
+
+  <div class="row wakerow">
+    <input type="time" id="waketime" class="waketime" aria-label="起床时间">
+    <button class="wake" id="wake">起床 · 重置</button>
+  </div>
+
+  <div class="head">
+    <h2>今天</h2>
+    <div class="tot" id="tot"></div>
+  </div>
+  <div class="log" id="log"></div>
+
+  <details id="settings">
+    <summary>设置 <span class="chev">▾</span></summary>
+    <div class="settings" id="settingsBody"><!-- fields injected --></div>
+  </details>
+
+  <div class="data">
+    <button id="export">导出 JSON</button>
+    <button id="import">导入</button>
+  </div>
+  <input id="importfile" type="file" accept="application/json" style="display:none">
+
+  <div class="note">数据只存在这台设备上。加到主屏后可离线使用。<br>记错了点右侧 ✕ 删除即可。</div>
+</div>
+
+<script>
+"use strict";
+
+/* ---------- storage shim: localStorage with in-memory fallback ---------- */
+const mem = {};
+const store = {
+  get(k){ try{ const v=localStorage.getItem(k); return v; }catch(e){ return (k in mem)?mem[k]:null; } },
+  set(k,v){ try{ localStorage.setItem(k,v); }catch(e){ mem[k]=v; } }
+};
+
+/* ---------- config (editable in 设置) ---------- */
+const DEFAULTS = {
+  wake: 200,
+  meals: [
+    {key:"breakfast", lab:"早饭",      delta:350},
+    {key:"lunch",     lab:"午饭",      delta:550},
+    {key:"dinner",    lab:"晚饭",      delta:500},
+    {key:"snack",     lab:"小食",      delta:150},
+    {key:"bigsnack",  lab:"大食·奶茶", delta:250},
+  ],
+  rateActive: 90,   // 08:00–18:00 /hr
+  rateEvening: 55,  // 18:00–24:00 /hr
+  rateSleep: 22,    // 00:00–08:00 /hr
+};
+function loadCfg(){
+  const raw = store.get("satiety.cfg");
+  if(!raw) return structuredClone(DEFAULTS);
+  try{ return Object.assign(structuredClone(DEFAULTS), JSON.parse(raw)); }
+  catch(e){ return structuredClone(DEFAULTS); }
+}
+function saveCfg(){ store.set("satiety.cfg", JSON.stringify(cfg)); }
+let cfg = loadCfg();
+
+/* ---------- state ---------- */
+function loadState(){
+  const raw = store.get("satiety.state");
+  if(raw){ try{ return JSON.parse(raw); }catch(e){} }
+  return { baseline:{ts:Date.now(), value:cfg.wake}, events:[] };
+}
+function saveState(){ store.set("satiety.state", JSON.stringify(state)); }
+let state = loadState();
+
+/* ---------- model ---------- */
+function rateForHour(h){
+  if(h < 8)  return cfg.rateSleep;
+  if(h < 18) return cfg.rateActive;
+  return cfg.rateEvening;
+}
+// total satiety lost between two timestamps (ms), integrating the per-hour tiers
+function decayBetween(t1, t2){
+  if(t2 <= t1) return 0;
+  let dec = 0, t = t1, steps = 0;
+  const CAP = 60*24*120; // ~120 days of minutes, safety bound
+  while(t < t2 && steps < CAP){
+    const r = rateForHour(new Date(t).getHours());
+    const next = Math.min(t + 60000, t2);
+    dec += r * ((next - t) / 3600000);
+    t = next; steps++;
+  }
+  return dec;
+}
+const clamp = v => Math.max(1, Math.min(1000, v));
+
+function eventsSinceBaseline(){
+  return state.events
+    .filter(e => e.ts >= state.baseline.ts)
+    .sort((a,b)=>a.ts-b.ts);
+}
+function computeAt(now){
+  let v = state.baseline.value, t = state.baseline.ts;
+  for(const e of eventsSinceBaseline()){
+    if(e.ts > now) break;
+    v = clamp(v - decayBetween(t, e.ts));
+    v = clamp(v + e.delta);
+    t = e.ts;
+  }
+  return clamp(v - decayBetween(t, now));
+}
+
+function zoneOf(v){
+  if(v < 200) return {key:"hungry", lab:"饿了",   color:"var(--cold)"};
+  if(v < 700) return {key:"normal", lab:"正常",   color:"var(--honey)"};
+  if(v < 880) return {key:"full",   lab:"偏饱",   color:"var(--warm)"};
+  return        {key:"over",   lab:"有点撑", color:"var(--hot)"};
+}
+function tierLabel(h){
+  if(h < 8)  return "睡眠 · 休息";
+  if(h < 18) return "白天 · 活动";
+  return "傍晚 · 放松";
+}
+
+/* ---------- mutations ---------- */
+function addEvent(lab, delta, ts){
+  state.events.push({ id:Date.now()+"-"+Math.random().toString(36).slice(2,6), ts: ts || Date.now(), lab, delta });
+  saveState(); render(true);
+}
+function deleteEvent(id){
+  state.events = state.events.filter(e => e.id !== id);
+  saveState(); render(true);
+}
+function resetBaseline(ts){
+  ts = ts || Date.now();
+  state.baseline = { ts, value:cfg.wake };
+  // drop events before the new baseline so the log shows the fresh day
+  state.events = state.events.filter(e => e.ts >= state.baseline.ts);
+  saveState(); render(true);
+}
+
+/* ---------- wake time field ---------- */
+let wakeTouched = false;
+function syncWakeTime(){
+  const el = $("waketime");
+  if(!el || wakeTouched || document.activeElement === el) return;
+  const d = new Date();
+  el.value = String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+}
+function wakeAt(){
+  let ts = Date.now();
+  const val = $("waketime").value;
+  if(val){
+    const [hh,mm] = val.split(":").map(Number);
+    const d = new Date(); d.setHours(hh, mm, 0, 0);
+    ts = d.getTime();
+    if(ts > Date.now()) ts -= 86400000; // pick the most recent past occurrence
+  }
+  resetBaseline(ts);
+  wakeTouched = false; syncWakeTime();
+}
+
+/* ---------- render ---------- */
+const $ = id => document.getElementById(id);
+function fmtTime(ts){ const d=new Date(ts); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
+
+let lastSurge = 0;
+function render(surge){
+  const now = Date.now();
+  const v = computeAt(now);
+  const z = zoneOf(v);
+
+  // tank
+  document.documentElement.style.setProperty("--zone", z.color);
+  $("fill").style.height = (v/1000*100) + "%";
+  $("num").textContent = Math.round(v);
+  $("zonelabel").textContent = z.lab;
+  $("tank").classList.toggle("over", z.key === "over");
+
+  // rate readout
+  const h = new Date(now).getHours();
+  $("rate").textContent = "−" + rateForHour(h) + "/hr · " + tierLabel(h);
+
+  // log
+  const evs = eventsSinceBaseline();
+  const logEl = $("log");
+  logEl.innerHTML = "";
+  // anchor row
+  const a = document.createElement("div");
+  a.className = "item anchor";
+  a.innerHTML = `<div class="t">${fmtTime(state.baseline.ts)}</div><div class="l">起床</div><div class="v">${state.baseline.value}</div><div class="x" style="visibility:hidden">✕</div>`;
+  logEl.appendChild(a);
+  if(evs.length === 0){
+    const e = document.createElement("div");
+    e.className = "empty"; e.textContent = "今天还没记录，吃点东西吧";
+    logEl.appendChild(e);
+  }
+  let net = 0;
+  for(const ev of [...evs].reverse()){
+    net += ev.delta;
+    const row = document.createElement("div");
+    row.className = "item";
+    const pos = ev.delta >= 0;
+    row.innerHTML = `<div class="t">${fmtTime(ev.ts)}</div><div class="l">${ev.lab}</div>`+
+      `<div class="v ${pos?"pos":"neg"}">${pos?"+":""}${ev.delta}</div>`+
+      `<button class="x" aria-label="删除">✕</button>`;
+    row.querySelector(".x").addEventListener("click", ()=>deleteEvent(ev.id));
+    logEl.appendChild(row);
+  }
+  // recompute net for header in chronological order
+  net = evs.reduce((s,e)=>s+e.delta,0);
+  $("tot").textContent = evs.length ? (net>=0?"+":"") + net + " 今日净进食" : "";
+
+  // surge animation on add
+  if(surge && Date.now()-lastSurge>200){ lastSurge=Date.now(); }
+}
+
+/* ---------- build meal buttons + settings ---------- */
+/* ---------- meal time picker (long-press) ---------- */
+let pendingMeal = null;
+function openMealPicker(m){
+  pendingMeal = m;
+  const el = $("mealtime");
+  const d = new Date();
+  el.value = String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+  try{ el.showPicker(); }            // native wheel on iOS 16+ / modern browsers
+  catch(e){ el.focus(); el.click(); } // fallback
+}
+$("mealtime").addEventListener("change", ()=>{
+  const m = pendingMeal; pendingMeal = null;
+  const val = $("mealtime").value;
+  if(!m || !val) return;
+  const [hh,mm] = val.split(":").map(Number);
+  const d = new Date(); d.setHours(hh, mm, 0, 0);
+  let ts = d.getTime();
+  if(ts > Date.now()) ts -= 86400000; // most recent past occurrence
+  addEvent(m.lab, m.delta, ts);
+});
+
+function buildMeals(){
+  const g = $("mealgrid"); g.innerHTML = "";
+  const HOLD = 500, MOVE = 12;
+  for(const m of cfg.meals){
+    const b = document.createElement("button");
+    b.className = "btn" + (m.delta<0?" minus":"");
+    b.innerHTML = `<span class="lab">${m.lab}</span><span class="d">${m.delta>=0?"+":""}${m.delta}</span>`;
+
+    let timer=null, armed=false, moved=false, sx=0, sy=0;
+    const clear = ()=>{ clearTimeout(timer); timer=null; b.classList.remove("holding","armed"); };
+
+    b.addEventListener("pointerdown", e=>{
+      armed=false; moved=false; sx=e.clientX; sy=e.clientY;
+      try{ b.setPointerCapture(e.pointerId); }catch(_){}
+      b.classList.add("holding");
+      timer = setTimeout(()=>{ armed=true; b.classList.add("armed"); }, HOLD);
+    });
+    b.addEventListener("pointermove", e=>{
+      if(Math.abs(e.clientX-sx) > MOVE || Math.abs(e.clientY-sy) > MOVE){ moved=true; clear(); }
+    });
+    b.addEventListener("pointerup", ()=>{
+      const wasArmed = armed; clear();
+      if(moved) return;
+      if(wasArmed) openMealPicker(m);   // long-press → pick a time (within user gesture)
+      else addEvent(m.lab, m.delta);    // tap → log now
+    });
+    b.addEventListener("pointercancel", clear);
+
+    g.appendChild(b);
+  }
+}
+function newMealId(){ return "m-"+Date.now().toString(36)+Math.random().toString(36).slice(2,5); }
+
+function buildSettings(){
+  const body = $("settingsBody"); body.innerHTML = "";
+
+  const groupHd = txt => { const h=document.createElement("div"); h.className="grouphd"; h.textContent=txt; body.appendChild(h); };
+  const numField = (label, value, onChange) => {
+    const f=document.createElement("div"); f.className="field";
+    const l=document.createElement("label"); l.textContent=label;
+    const i=document.createElement("input"); i.type="number"; i.inputMode="numeric"; i.value=value;
+    i.addEventListener("change", ()=>onChange(parseInt(i.value,10)||0));
+    f.appendChild(l); f.appendChild(i); body.appendChild(f);
+  };
+
+  // ── editable buttons ──
+  groupHd("按钮（可增删改）");
+  const list = document.createElement("div"); body.appendChild(list);
+  function renderMealRow(m){
+    const row=document.createElement("div"); row.className="mealedit";
+    const name=document.createElement("input"); name.className="name"; name.value=m.lab; name.placeholder="名称";
+    name.addEventListener("input", ()=>m.lab=name.value);
+    const delta=document.createElement("input"); delta.className="delta"; delta.type="number"; delta.inputMode="numeric"; delta.value=m.delta;
+    delta.addEventListener("change", ()=>m.delta=parseInt(delta.value,10)||0);
+    const del=document.createElement("button"); del.className="del"; del.textContent="✕"; del.setAttribute("aria-label","删除按钮");
+    del.addEventListener("click", ()=>{ cfg.meals=cfg.meals.filter(x=>x!==m); row.remove(); });
+    row.appendChild(name); row.appendChild(delta); row.appendChild(del); list.appendChild(row);
+  }
+  cfg.meals.forEach(renderMealRow);
+  const add=document.createElement("button"); add.className="addfield"; add.textContent="＋ 添加按钮";
+  add.addEventListener("click", ()=>{ const m={id:newMealId(), lab:"新按钮", delta:100}; cfg.meals.push(m); renderMealRow(m); });
+  body.appendChild(add);
+
+  // ── numbers ──
+  groupHd("基线与消耗速率");
+  numField("起床基线", cfg.wake, v=>cfg.wake=v);
+  numField("白天消耗 /hr", cfg.rateActive,  v=>cfg.rateActive=v);
+  numField("傍晚消耗 /hr", cfg.rateEvening, v=>cfg.rateEvening=v);
+  numField("睡眠消耗 /hr", cfg.rateSleep,   v=>cfg.rateSleep=v);
+
+  const save=document.createElement("button"); save.className="save"; save.textContent="保存设置";
+  save.addEventListener("click", ()=>{
+    cfg.meals = cfg.meals.filter(m => (m.lab||"").trim() !== "");  // drop blank rows
+    saveCfg(); buildMeals(); buildSettings(); render(true);
+    save.classList.add("saved"); save.textContent="已保存 ✓";
+    setTimeout(()=>{ save.classList.remove("saved"); save.textContent="保存设置"; }, 1400);
+  });
+  body.appendChild(save);
+}
+
+/* ---------- custom +/- ---------- */
+function customApply(sign){
+  const el = $("customval");
+  const n = parseInt(el.value,10);
+  if(!n || n<=0) return;
+  addEvent(sign>0?"自定义":"消耗", sign*n);
+  el.value = "";
+}
+$("cadd").addEventListener("click", ()=>customApply(1));
+$("csub").addEventListener("click", ()=>customApply(-1));
+$("wake").addEventListener("click", wakeAt);
+$("waketime").addEventListener("input", ()=>{ wakeTouched = true; });
+
+/* ---------- export / import ---------- */
+$("export").addEventListener("click", ()=>{
+  const blob = new Blob([JSON.stringify({cfg, state}, null, 2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "satiety-"+new Date().toISOString().slice(0,10)+".json";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 1000);
+});
+$("import").addEventListener("click", ()=>$("importfile").click());
+$("importfile").addEventListener("change", e=>{
+  const f = e.target.files[0]; if(!f) return;
+  const r = new FileReader();
+  r.onload = ()=>{
+    try{
+      const data = JSON.parse(r.result);
+      if(data.cfg){ cfg = Object.assign(structuredClone(DEFAULTS), data.cfg); saveCfg(); }
+      if(data.state){ state = data.state; saveState(); }
+      buildMeals(); buildSettings(); render(true);
+    }catch(err){ alert("导入失败：文件格式不对"); }
+  };
+  r.readAsText(f);
+  e.target.value = "";
+});
+
+/* ---------- home-screen icon (drawn at runtime) ---------- */
+(function makeIcon(){
+  try{
+    const s=180, c=document.createElement("canvas"); c.width=c.height=s;
+    const x=c.getContext("2d");
+    const g=x.createLinearGradient(0,0,s,s); g.addColorStop(0,"#F0A93A"); g.addColorStop(1,"#EC7A3C");
+    const r=40; x.fillStyle=g;
+    x.beginPath(); x.moveTo(r,0); x.arcTo(s,0,s,s,r); x.arcTo(s,s,0,s,r); x.arcTo(0,s,0,0,r); x.arcTo(0,0,s,0,r); x.fill();
+    x.fillStyle="#1c1407"; x.font="700 104px ui-rounded,-apple-system,sans-serif";
+    x.textAlign="center"; x.textBaseline="middle"; x.fillText("饱", s/2, s/2+6);
+    const url=c.toDataURL("image/png");
+    const link=document.createElement("link"); link.rel="apple-touch-icon"; link.href=url; document.head.appendChild(link);
+    const man={name:"饱食度",short_name:"饱食度",display:"standalone",background_color:"#15120E",theme_color:"#15120E",icons:[{src:url,sizes:"180x180",type:"image/png"}]};
+    const mlink=document.createElement("link"); mlink.rel="manifest";
+    mlink.href=URL.createObjectURL(new Blob([JSON.stringify(man)],{type:"application/json"}));
+    document.head.appendChild(mlink);
+  }catch(e){}
+})();
+
+/* ---------- boot + live tick ---------- */
+buildMeals();
+buildSettings();
+syncWakeTime();
+render(false);
+setInterval(()=>{ render(false); syncWakeTime(); }, 1000);
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden){ render(false); syncWakeTime(); } });
+</script>
+</body>
+</html>
