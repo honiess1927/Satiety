@@ -89,8 +89,9 @@
     -webkit-appearance:none;appearance:none}
   .waketime:focus{outline:2px solid var(--honey);outline-offset:1px}
   .wake{flex:1;background:transparent;border:1px dashed var(--line);border-radius:14px;
-    padding:12px;color:var(--muted);font-size:14px;font-weight:600}
+    padding:12px;color:var(--muted);font-size:14px;font-weight:600;transition:background .15s,color .15s,border-color .15s}
   .wake:active{background:var(--surface)}
+  .wake.confirm{background:var(--warm);border-color:var(--warm);color:#1c1407;border-style:solid}
 
   /* adjust: compact +/- with preview inside one card */
   .adjust{background:var(--surface);border:1px solid var(--line);border-radius:14px;
@@ -555,7 +556,21 @@ $("adjconfirm").addEventListener("click", ()=>{
 });
 $("adjcancel").addEventListener("click", ()=>{ adj = 0; adjOpen = false; renderAdjust(); });
 
-$("wake").addEventListener("click", wakeAt);
+let wakeConfirmTimer = null;
+$("wake").addEventListener("click", ()=>{
+  const btn = $("wake");
+  if(btn.classList.contains("confirm")){
+    clearTimeout(wakeConfirmTimer); wakeConfirmTimer = null;
+    btn.classList.remove("confirm"); btn.textContent = "起床 · 重置";
+    wakeAt();
+  } else {
+    btn.classList.add("confirm"); btn.textContent = "确认重置？";
+    wakeConfirmTimer = setTimeout(()=>{
+      btn.classList.remove("confirm"); btn.textContent = "起床 · 重置";
+      wakeConfirmTimer = null;
+    }, 3000);
+  }
+});
 $("waketime").addEventListener("input", ()=>{ wakeTouched = true; });
 
 /* ---------- export / import ---------- */
