@@ -382,23 +382,25 @@ function render(surge){
   const h = new Date(now).getHours();
   $("rate").textContent = "−" + rateForHour(h) + "/hr · " + tierLabel(h);
 
-  // log
+  // log — show only today's calendar day
   const evs = eventsSinceBaseline();
+  const todayStart = new Date(); todayStart.setHours(0,0,0,0);
+  const todayEvs = evs.filter(e => e.ts >= todayStart.getTime());
   const logEl = $("log");
   logEl.innerHTML = "";
-  // anchor row
-  const a = document.createElement("div");
-  a.className = "item anchor";
-  a.innerHTML = `<div class="t">${fmtTime(state.baseline.ts)}</div><div class="l">起床</div><div class="v">${state.baseline.value}</div><div class="x" style="visibility:hidden">✕</div>`;
-  logEl.appendChild(a);
-  if(evs.length === 0){
+  // anchor row — only show if baseline is today
+  if(state.baseline.ts >= todayStart.getTime()){
+    const a = document.createElement("div");
+    a.className = "item anchor";
+    a.innerHTML = `<div class="t">${fmtTime(state.baseline.ts)}</div><div class="l">起床</div><div class="v">${state.baseline.value}</div><div class="x" style="visibility:hidden">✕</div>`;
+    logEl.appendChild(a);
+  }
+  if(todayEvs.length === 0){
     const e = document.createElement("div");
     e.className = "empty"; e.textContent = "今天还没记录，吃点东西吧";
     logEl.appendChild(e);
   }
-  let net = 0;
-  for(const ev of [...evs].reverse()){
-    net += ev.delta;
+  for(const ev of [...todayEvs].reverse()){
     const row = document.createElement("div");
     row.className = "item";
     const pos = ev.delta >= 0;
@@ -408,9 +410,8 @@ function render(surge){
     row.querySelector(".x").addEventListener("click", ()=>deleteEvent(ev.id));
     logEl.appendChild(row);
   }
-  // recompute net for header in chronological order
-  net = evs.reduce((s,e)=>s+e.delta,0);
-  $("tot").textContent = evs.length ? (net>=0?"+":"") + net + " 今日净进食" : "";
+  const net = todayEvs.reduce((s,e)=>s+e.delta,0);
+  $("tot").textContent = todayEvs.length ? (net>=0?"+":"") + net + " 今日净进食" : "";
 
   // surge animation on add
   if(surge && Date.now()-lastSurge>200){ lastSurge=Date.now(); }
